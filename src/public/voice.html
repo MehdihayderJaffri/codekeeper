@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Voice Agent</title>
+  <style>
+    body { font-family: system-ui; padding: 2rem; background: #f4f4f4; }
+    #output { margin-top: 1rem; padding: 1rem; background: white; border-radius: 8px; min-height: 100px; }
+    button { padding: 1rem 2rem; font-size: 1.2rem; margin: 0.5rem; border: none; border-radius: 8px; cursor: pointer; }
+    #speak { background: #007bff; color: white; }
+    #stop { background: #dc3545; color: white; }
+    .listening { background: #28a745 !important; }
+  </style>
+</head>
+<body>
+  <h1>Speak to Sunny's Agent</h1>
+  <button id="speak">Hold to Speak</button>
+  <button id="stop" style="display:none">Stop</button>
+  <div id="output">Listening...</div>
+
+  <script>
+    const speakBtn = document.getElementById('speak');
+    const stopBtn = document.getElementById('stop');
+    const output = document.getElementById('output');
+
+    let recognition;
+    let isListening = false;
+
+    if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+      const SpeechRecognition = window.SpeechRecognition || webkitSpeechRecognition;
+      recognition = new SpeechRecognition();
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.lang = 'en-US';
+
+      recognition.onresult = async (e) => {
+        const text = e.results[0][0].transcript;
+        output.innerHTML = `You: <strong>${text}</strong><br><br>Thinking...`;
+        const res = await fetch('/voice', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text })
+        });
+        const data = await res.json();
+        const answer = data.result || data.error;
+        output.innerHTML += `Agent: <strong>${answer}</strong>`;
+        speak(answer);
+      };
+
+      recognition.onerror = (e) => {
+        output.innerHTML = `Error: ${e.error}`;
+        resetButton();
+      };
+
+      recognition.onend = resetButton;
+    } else {
+      output.innerHTML = "Speech Recognition not supported. Type below.";
+    }
+
+    // Hold to speak
+    speakBtn.addEventListener('mousedown', startListening);
+    speakBtn.addEventListener('touchstart', startListening);
+    speakBtn.addEventListener('mouseup', stopListening);
+    speakBtn.addEventListener('touchend', stopListening);
+    stopBtn.addEventListener('click', () => recognition?.stop());
+
+    function startListening(e) {
+      e.preventDefault();
+      if (!recognition) return;
+      isListening = true;
+      speakBtn.classList.add('listening');
+      stopBtn.style.display = 'inline-block';
+      output.innerHTML = "Listening...";
+      recognition.start();
+    }
+
+    function stopListening() {
+      if (isListening) recognition?.stop();
+    }
+
+    function resetButton() {
+      isListening = false;
+      speakBtn.classList.remove('listening');
+      stopBtn.style.display = 'none';
+    }
+
+    // Text-to-Speech
+    function speak(text) {
+      if ('speechSynthesis' in window) {
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.rate = 0.9;
+        utter.pitch = 1;
+        window.speechSynthesis.speak(utter);
+      }
+    }
+  </script>
+</body>
+</html>
